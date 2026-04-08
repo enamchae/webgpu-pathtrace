@@ -286,20 +286,13 @@ export const createRenderer = ({
 
         await new Promise(resolve => setTimeout(resolve));
 
-        const queueComputeShaders = (...entries: [GPUComputePipeline, number][]) => {
-            const encoder = device.createCommandEncoder();
-
-            const pass = encoder.beginComputePass();
+        const queueComputeShaders = (pass: GPUComputePassEncoder, entries: [GPUComputePipeline, number][]) => {
             pass.setBindGroup(0, bindGroup);
 
             for (const [pipeline, nItems] of entries) {
                 pass.setPipeline(pipeline);
                 pass.dispatchWorkgroups(Math.ceil(nItems / 256));
             }
-
-            pass.end();
-
-            device.queue.submit([encoder.finish()]);
         };
 
 
@@ -312,69 +305,81 @@ export const createRenderer = ({
             switch (store.renderTiming) {
                 case RenderTiming.afterEverySampleCoherent: {
                     for (let i = 0; i < store.nTargetSamples; i++) {
+                        const encoder = device.createCommandEncoder();
+                        const pass = encoder.beginComputePass();
+
+
                         device.queue.writeBuffer(uniformsBuffer, 8, new Uint32Array([i]));
-                        queueComputeShaders([computeBeginPassPipeline, nPixels]);
+                        queueComputeShaders(pass, [[computeBeginPassPipeline, nPixels]]);
 
                         for (let depth = 0; depth < store.nMaxBounces; depth++) {
-                            queueComputeShaders([computeIntersectPipeline, nPixels]);
+                            queueComputeShaders(pass, [[computeIntersectPipeline, nPixels]]);
 
                             for (let shift = 0; shift < 16; shift += 2) {
                                 device.queue.writeBuffer(uniformsBuffer, 100, new Uint32Array([shift]));
-                                queueComputeShaders([computeMaterialBoolsPipeline, nPixelsNextPowerOfTwo]);
+                                queueComputeShaders(pass, [[computeMaterialBoolsPipeline, nPixelsNextPowerOfTwo]]);
     
                                 for (let step = 2; step <= nPixelsNextPowerOfTwo; step <<= 1) {
                                     device.queue.writeBuffer(uniformsBuffer, 96, new Uint32Array([step]));
-                                    queueComputeShaders([computeMaterialUpsweepPipeline, nPixelsNextPowerOfTwo / step]);
+                                    queueComputeShaders(pass, [[computeMaterialUpsweepPipeline, nPixelsNextPowerOfTwo / step]]);
                                 }
     
                                 device.queue.writeBuffer(radixBoolsBuffer!, (nPixelsNextPowerOfTwo - 1) * 16, new Uint32Array([0, 0, 0, 0]));
     
                                 for (let step = nPixelsNextPowerOfTwo; step >= 2; step >>= 1) {
                                     device.queue.writeBuffer(uniformsBuffer, 96, new Uint32Array([step]));
-                                    queueComputeShaders([computeMaterialDownsweepPipeline, nPixelsNextPowerOfTwo / step]);
+                                    queueComputeShaders(pass, [[computeMaterialDownsweepPipeline, nPixelsNextPowerOfTwo / step]]);
                                 }
     
                                 queueComputeShaders(
-                                    [computeMaterialScatterPipeline, nPixelsNextPowerOfTwo],
-                                    [computeMaterialCopyBackPipeline, nPixelsNextPowerOfTwo],
+                                    pass, 
+                                    [
+                                        [computeMaterialScatterPipeline, nPixelsNextPowerOfTwo],
+                                        [computeMaterialCopyBackPipeline, nPixelsNextPowerOfTwo],
+                                    ],
                                 );
                             }
 
                             queueComputeShaders(
-                                [computeShadePipeline, nPixels],
-                                [computeCompactBoolsPipeline, nPixelsNextPowerOfTwo],
+                                pass, 
+                                [
+                                    [computeShadePipeline, nPixels],
+                                    [computeCompactBoolsPipeline, nPixelsNextPowerOfTwo],
+                                ],
                             );
 
 
                             for (let step = 2; step <= nPixelsNextPowerOfTwo; step <<= 1) {
                                 device.queue.writeBuffer(uniformsBuffer, 96, new Uint32Array([step]));
-                                queueComputeShaders([computeCompactUpsweepPipeline, nPixelsNextPowerOfTwo / step]);
+                                queueComputeShaders(pass, [[computeCompactUpsweepPipeline, nPixelsNextPowerOfTwo / step]]);
                             }
 
                             device.queue.writeBuffer(compactBoolsBuffer!, (nPixelsNextPowerOfTwo - 1) * 8, new Uint32Array([0, 0]));
 
                             for (let step = nPixelsNextPowerOfTwo; step >= 2; step >>= 1) {
                                 device.queue.writeBuffer(uniformsBuffer, 96, new Uint32Array([step]));
-                                queueComputeShaders([computeCompactDownsweepPipeline, nPixelsNextPowerOfTwo / step]);
+                                queueComputeShaders(pass, [[computeCompactDownsweepPipeline, nPixelsNextPowerOfTwo / step]]);
                             }
 
                             queueComputeShaders(
-                                [computeCompactScatterPipeline, nPixelsNextPowerOfTwo],
-                                [computeCompactCopyBackPipeline, nPixelsNextPowerOfTwo],
+                                pass, 
+                                [
+                                    [computeCompactScatterPipeline, nPixelsNextPowerOfTwo],
+                                    [computeCompactCopyBackPipeline, nPixelsNextPowerOfTwo],
+                                ],
                             );
                         }
 
-                        const finishPassCommandEncoder = device.createCommandEncoder();
 
-                        const computeFinishPassEncoder = finishPassCommandEncoder.beginComputePass();
-                        computeFinishPassEncoder.setBindGroup(0, bindGroup);
-                        computeFinishPassEncoder.setPipeline(computeFinishPassPipeline);
-                        computeFinishPassEncoder.dispatchWorkgroups(Math.ceil(nPixels / WORKGROUP_SIZE));
-                        computeFinishPassEncoder.end();
 
-                        addRenderPass(finishPassCommandEncoder);
+                        pass.setBindGroup(0, bindGroup);
+                        pass.setPipeline(computeFinishPassPipeline);
+                        pass.dispatchWorkgroups(Math.ceil(nPixels / WORKGROUP_SIZE));
+                        pass.end();
 
-                        device.queue.submit([finishPassCommandEncoder.finish()]);
+                        addRenderPass(encoder);
+
+                        device.queue.submit([encoder.finish()]);
 
 
 
