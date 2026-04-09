@@ -68,12 +68,13 @@ var env_texture: texture_2d<f32>;
 
 @group(0)
 @binding(11)
-var<storage, read> bounding_boxes: array<BoundingBox>;
+var<storage, read> bvh_nodes: array<BvhNode>;
 
-struct BoundingBox {
+struct BvhNode {
     min: vec3f,
+    left_first: u32,
     max: vec3f,
-    triangle_index: u32,
+    triangle_count: u32,
 }
 
 
@@ -552,9 +553,9 @@ struct IntersectionResult {
 }
 
 // slab method
-fn ray_intersects_bounding_box(box: BoundingBox, origin: vec3f, dir: vec3f) -> bool {
-    let t1 = (box.min - origin) / dir;
-    let t2 = (box.max - origin) / dir;
+fn ray_intersects_bvh_node(node: BvhNode, origin: vec3f, dir: vec3f, max_distance: f32) -> f32 {
+    let t1 = (node.min - origin) / dir;
+    let t2 = (node.max - origin) / dir;
     
     let mins = min(t1, t2);
     let maxes = max(t1, t2);
@@ -562,7 +563,10 @@ fn ray_intersects_bounding_box(box: BoundingBox, origin: vec3f, dir: vec3f) -> b
     let max_of_mins = max(max(mins.x, mins.y), mins.z);
     let min_of_maxes = min(min(maxes.x, maxes.y), maxes.z);
     
-    return min_of_maxes >= max_of_mins && min_of_maxes >= EPSILON;
+    if min_of_maxes >= max_of_mins && min_of_maxes >= EPSILON && max_of_mins < max_distance {
+        return max(max_of_mins, 0.0);
+    }
+    return INF;
 }
 
 
@@ -572,32 +576,58 @@ fn intersect(origin: vec3f, dir: vec3f, thread_index: u32) -> IntersectionResult
     var min_result = DistanceResult(vec3f(0, 0, 0), vec3f(0, 0, 0), INF);
     var closest_material_index = 0u;
 
-    let n_triangles = arrayLength(&triangles);
-
     if uniforms.use_bounding_boxes == 1 {
-        let n_bounding_boxes = arrayLength(&bounding_boxes);
-        for (var i = 0u; i < n_bounding_boxes; i++) {
-            let box = bounding_boxes[i];
-            if !ray_intersects_bounding_box(box, origin, dir) { continue; }
+        var stack: array<u32, 64>;
+        var stack_ptr = 0u;
+        stack[stack_ptr] = 0u;
+        stack_ptr++;
 
-            let start = box.triangle_index;
-            let end = select(n_triangles, bounding_boxes[i + 1].triangle_index, i != n_bounding_boxes - 1);
+        while stack_ptr > 0u {
+            stack_ptr--;
+            let node_idx = stack[stack_ptr];
+            let node = bvh_nodes[node_idx];
 
-            for (var j = 0u; j < n_triangles; j++) {
-                let triangle = triangles[j];
-                let result = triangle_distance(triangle, origin, dir);
+            let t = ray_intersects_bvh_node(node, origin, dir, min_result.distance);
+            if t == INF { continue; }
 
-                if result.distance < min_result.distance {
-                    found = 1;
-                    closest_obj_index = j;
-                    min_result = result;
-                    closest_material_index = triangle.material_index;
+            if node.triangle_count > 0u {
+                for (var j = node.left_first; j < node.left_first + node.triangle_count; j++) {
+                    let triangle = triangles[j];
+                    let result = triangle_distance(triangle, origin, dir);
+
+                    if result.distance < min_result.distance {
+                        found = 1;
+                        closest_obj_index = j;
+                        min_result = result;
+                        closest_material_index = triangle.material_index;
+                    }
+                }
+            } else {
+                let left_idx = node.left_first;
+                let right_idx = node.left_first + 1u;
+                
+                let dist_left = ray_intersects_bvh_node(bvh_nodes[left_idx], origin, dir, min_result.distance);
+                let dist_right = ray_intersects_bvh_node(bvh_nodes[right_idx], origin, dir, min_result.distance);
+
+                if dist_left < dist_right {
+                    if dist_right != INF {
+                        stack[stack_ptr] = right_idx; stack_ptr++;
+                    }
+                    if dist_left != INF {
+                        stack[stack_ptr] = left_idx; stack_ptr++;
+                    }
+                } else {
+                    if dist_left != INF {
+                        stack[stack_ptr] = left_idx; stack_ptr++;
+                    }
+                    if dist_right != INF {
+                        stack[stack_ptr] = right_idx; stack_ptr++;
+                    }
                 }
             }
         }
-    }
-
-    else {
+    } else {
+        let n_triangles = arrayLength(&triangles);
         for (var i = 0u; i < n_triangles; i++) {
             let triangle = triangles[i];
             let result = triangle_distance(triangle, origin, dir);

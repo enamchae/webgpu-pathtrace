@@ -15,7 +15,7 @@ export const createRenderer = ({
     vertBuffer,
     trianglesBuffer,
     materialsBuffer,
-    boundingBoxesBuffer,
+    bvhNodesBuffer,
     uniformsBuffer,
     envTexture,
 
@@ -48,7 +48,7 @@ export const createRenderer = ({
     vertBuffer: GPUBuffer,
     trianglesBuffer: GPUBuffer,
     materialsBuffer: GPUBuffer,
-    boundingBoxesBuffer: GPUBuffer,
+    bvhNodesBuffer: GPUBuffer,
     uniformsBuffer: GPUBuffer,
     envTexture: GPUTexture,
 
@@ -256,7 +256,7 @@ export const createRenderer = ({
                 {
                     binding: 11,
                     resource: {
-                        buffer: boundingBoxesBuffer,
+                        buffer: bvhNodesBuffer,
                     },
                 },
             ],
@@ -277,7 +277,7 @@ export const createRenderer = ({
 
         device.queue.writeBuffer(uniformsBuffer, 32, store.orbit.mat());
 
-        device.queue.writeBuffer(uniformsBuffer, 104, new Uint32Array([Number(store.useBoundingBoxes)]));
+        device.queue.writeBuffer(uniformsBuffer, 104, new Uint32Array([Number(store.useBvh)]));
 
         onStatusChange("rendering");
 

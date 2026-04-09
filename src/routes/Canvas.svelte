@@ -89,7 +89,7 @@ onMount(async () => {
 
     const [
         envBitmap,
-        {boundingBoxes, triangles, materials},
+        {bvhNodes, triangles, materials},
     ] = await Promise.all([
         fetch("./minedump_flats_2k.png")
             .then(response => response.blob())
@@ -115,12 +115,12 @@ onMount(async () => {
     device.queue.writeBuffer(materialsBuffer, 0, materials);
 
     
-    const boundingBoxesBuffer = device.createBuffer({
-        size: boundingBoxes.byteLength,
+    const bvhNodesBuffer = device.createBuffer({
+        size: bvhNodes.byteLength,
         usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
     });
 
-    device.queue.writeBuffer(boundingBoxesBuffer, 0, boundingBoxes);
+    device.queue.writeBuffer(bvhNodesBuffer, 0, bvhNodes);
 
 
     const envTexture = device.createTexture({
@@ -449,7 +449,7 @@ onMount(async () => {
         vertBuffer,
         trianglesBuffer,
         materialsBuffer,
-        boundingBoxesBuffer,
+        bvhNodesBuffer,
         uniformsBuffer,
         envTexture,
 
@@ -488,7 +488,7 @@ $effect(() => {
     void store.orbit.lat;
     void store.orbit.long;
     void store.orbit.radius;
-    void store.useBoundingBoxes;
+    void store.useBvh;
     if (!okToRerender) return;
     rerender?.(width, height);
 });

@@ -96,11 +96,11 @@ let shiftHeld = $state(false);
         <Separator />
 
         <div>
-            <b>Bounding box culling</b>
+            <b>BVH acceleration</b>
 
             <input
                 type="checkbox"
-                bind:checked={store.useBoundingBoxes}
+                bind:checked={store.useBvh}
             />
         </div>
 

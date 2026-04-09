@@ -19,7 +19,7 @@ export class Store {
     nSamplesPerGridCell = $state(2);
     nMaxBounces = $state(10);
     readonly orbit = new CameraOrbit();
-    useBoundingBoxes = $state(false);
+    useBvh = $state(true);
     
     
     nRenderedSamples = $state(0);
