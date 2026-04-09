@@ -94,7 +94,7 @@ export const createRenderer = ({
         renderPassEncoder.setBindGroup(0, bindGroup);
         renderPassEncoder.setVertexBuffer(0, vertBuffer);
         renderPassEncoder.setPipeline(renderPipeline);
-        renderPassEncoder.draw(6);
+        renderPassEncoder.draw(3);
         renderPassEncoder.end();
     };
 

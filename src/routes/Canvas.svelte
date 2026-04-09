@@ -68,13 +68,9 @@ onMount(async () => {
     const renderShaderModule = device.createShaderModule({code: renderShaderSrc});
 
     const verts = new Float32Array([
-        -1, 1, 0, 1,
-        1, 1, 0, 1,
+        -1, 3, 0, 1,
+        3, -1, 0, 1,
         -1, -1, 0, 1,
-
-        1, 1, 0, 1,
-        -1, -1, 0, 1,
-        1, -1, 0, 1,
     ]);
 
     const vertBuffer = device.createBuffer({
@@ -537,6 +533,6 @@ let pointerdown = $state(false);
         store.orbit.lat += event.movementY * 0.01;
     }}
     onwheel={event => {
-        store.orbit.radius += event.deltaY * 0.02;
+        store.orbit.radius += event.deltaY * 0.005;
     }}
 ></canvas>

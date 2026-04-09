@@ -13,7 +13,7 @@ export class Store {
     renderTiming = $state<RenderTiming>(RenderTiming.afterEverySample);
     materialSorting = $state(false);
     spatialHierarchy = $state(SpatialHierarchy.octree);
-    dofRadius = $state(0.125);
+    dofRadius = $state(0.0125);
     dofDistance = $state(3.75);
     supersampleRate = $state(16);
     nSamplesPerGridCell = $state(2);
