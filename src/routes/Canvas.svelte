@@ -537,6 +537,6 @@ let pointerdown = $state(false);
         store.orbit.lat += event.movementY * 0.01;
     }}
     onwheel={event => {
-        store.orbit.radius += event.y * 0.01;
+        store.orbit.radius += event.deltaY * 0.02;
     }}
 ></canvas>
